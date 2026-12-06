@@ -1015,7 +1015,7 @@ const BUCKET = "deck-images";
 
 let messages = [];
 let images = [];               // { id, title, sort_order, created_at, url }
-let boardSettings = { pico_mode: "dashboard", slide_minutes: 120 };
+let boardSettings = { pico_mode: "dashboard", slide_minutes: 120, pico_image_id: null, pico_image_at: null, pico_image_hold: false };
 let editingMessage = null;
 let editingImage = null;
 let sourceImage = null;        // geladenes <img> für die Umrechnung
@@ -1164,8 +1164,15 @@ function renderMessages() {
 // ---------- Diashow-Einstellungen
 async function loadBoardSettings() {
   try {
-    const s = check(await db.from("user_settings").select("pico_mode, slide_minutes").eq("user_id", user.id).maybeSingle());
-    if (s) boardSettings = { pico_mode: s.pico_mode ?? "dashboard", slide_minutes: s.slide_minutes ?? 120 };
+    // Mit Bildauswahl (Migration v4); fehlt sie noch, ohne.
+    let res = await db.from("user_settings")
+      .select("pico_mode, slide_minutes, pico_image_id, pico_image_at, pico_image_hold").eq("user_id", user.id).maybeSingle();
+    if (res.error) res = await db.from("user_settings").select("pico_mode, slide_minutes").eq("user_id", user.id).maybeSingle();
+    const s = check(res);
+    if (s) boardSettings = {
+      pico_mode: s.pico_mode ?? "dashboard", slide_minutes: s.slide_minutes ?? 120,
+      pico_image_id: s.pico_image_id ?? null, pico_image_at: s.pico_image_at ?? null, pico_image_hold: s.pico_image_hold === true,
+    };
   } catch (err) {
     console.warn("Pinnwand-Einstellungen:", errorText(err));
   }
@@ -1221,30 +1228,65 @@ async function loadImages() {
   renderImages();
 }
 
-/** Welches Bild der Pico gerade zeigt – gleiche Rechnung wie auf dem Gerät. */
+/** Welches Bild der Pico gerade zeigt – gleiche Rechnung wie auf dem Gerät:
+ *  ohne Auswahl nach Uhrzeit; mit Auswahl ab diesem Bild weiter (oder festgehalten). */
 function currentImageIndex(now = Date.now()) {
-  if (!images.length) return -1;
-  const slot = Math.floor(now / 1000 / (boardSettings.slide_minutes * 60));
-  return slot % images.length;
+  const n = images.length;
+  if (!n) return -1;
+  const slideS = boardSettings.slide_minutes * 60;
+  const nowS = Math.floor(now / 1000);
+  const picked = images.findIndex((img) => img.id === boardSettings.pico_image_id);
+  if (picked < 0) return Math.floor(nowS / slideS) % n;
+  if (boardSettings.pico_image_hold) return picked;
+  const atS = boardSettings.pico_image_at ? Math.floor(new Date(boardSettings.pico_image_at).getTime() / 1000) : nowS;
+  return (picked + Math.floor(Math.max(0, nowS - atS) / slideS)) % n;
+}
+
+function isHeld(img) {
+  return boardSettings.pico_image_hold && boardSettings.pico_image_id === img?.id;
+}
+
+/** Bild auswählen: hold=false -> ab jetzt, danach weiter wechseln; hold=true -> festhalten. */
+function showImageNow(img, hold) {
+  return saveBoardSettings(
+    { pico_image_id: img.id, pico_image_at: new Date().toISOString(), pico_image_hold: hold },
+    hold ? "Festgehalten. Das große Display zeigt das Bild in spätestens einer Minute."
+         : "Das große Display zeigt das Bild in spätestens einer Minute, danach geht die Diashow weiter.");
+}
+
+function releaseImage() {
+  return saveBoardSettings({ pico_image_id: null, pico_image_at: null, pico_image_hold: false },
+    "Die Diashow wechselt wieder automatisch.");
 }
 
 function renderImages() {
   const grid = $("image-grid");
   if (!grid) return;
   $("image-count").textContent = images.length ? `${images.length}/${MAX_IMAGES}` : "";
-  const showing = boardSettings.pico_mode === "slideshow" ? currentImageIndex() : -1;
+  // Das Badge erscheint immer: am Pico kann ein Kippschalter die Diashow einschalten.
+  const showing = currentImageIndex();
+  const held = images.find(isHeld);
   const tiles = images.map((img, i) => el("button", {
     class: `image-tile${i === showing ? " now" : ""}`, type: "button",
     "aria-label": img.title ? `Bild ${img.title}` : `Bild ${i + 1}`,
     onclick: () => openImageSheet(img),
   },
     img.url ? el("img", { src: img.url, alt: "", loading: "lazy" }) : null,
-    i === showing ? el("span", { class: "badge ok tile-badge" }, "läuft jetzt") : null));
+    i === showing ? el("span", { class: "badge ok tile-badge" }, held ? "festgehalten" : "ist dran") : null));
   if (images.length < MAX_IMAGES) {
     tiles.push(el("button", { class: "image-tile image-add", type: "button", onclick: pickImage },
       el("span", {}, icon("plus"), el("br"), "Bild hinzufügen")));
   }
   grid.replaceChildren(...tiles);
+  const status = $("image-status");
+  if (status) {
+    status.hidden = !held;
+    if (held) {
+      status.replaceChildren(
+        el("span", {}, `Festgehalten: ${held.title || `Bild ${images.indexOf(held) + 1}`}`),
+        el("button", { class: "btn-link strong", type: "button", onclick: releaseImage }, "Automatisch wechseln"));
+    }
+  }
 }
 
 function pickImage() {
@@ -1267,6 +1309,7 @@ $("image-file").addEventListener("change", () => {
     $("image-submit").hidden = false;
     $("image-controls").hidden = false;
     $("image-delete").hidden = true;
+    $("image-pick").hidden = true;
     $("image-title").value = file.name.replace(/\.[^.]+$/, "").slice(0, 48);
     $("image-bright").value = 0;
     $("image-contrast").value = 20;
@@ -1360,6 +1403,10 @@ function openImageSheet(img) {
   $("image-submit").hidden = true;
   $("image-controls").hidden = true;
   $("image-delete").hidden = false;
+  $("image-pick").hidden = false;
+  const held = isHeld(img);
+  $("image-show-now").hidden = held;
+  $("image-hold").textContent = held ? "Nicht mehr festhalten" : "Festhalten";
   const canvas = $("image-canvas");
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff";
@@ -1372,6 +1419,20 @@ function openImageSheet(img) {
   }
   openSheet("image-sheet");
 }
+
+$("image-show-now").addEventListener("click", () => {
+  const img = editingImage;
+  if (!img) return;
+  closeSheet($("image-sheet"));
+  showImageNow(img, false);
+});
+$("image-hold").addEventListener("click", () => {
+  const img = editingImage;
+  if (!img) return;
+  closeSheet($("image-sheet"));
+  if (isHeld(img)) releaseImage();
+  else showImageNow(img, true);
+});
 
 $("image-delete").addEventListener("click", () => {
   const img = editingImage;

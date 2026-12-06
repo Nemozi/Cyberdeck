@@ -82,3 +82,26 @@ wöchentliche Termine ein (E-Mail im Skript anpassen).
   In der Diashow bleiben Uhrzeit (unten rechts), nächster Wecker, Nachrichten
   und die Klingel-Animation. Max. 30 Bilder.
 - Reihenfolge beim Einrichten: erst Migration v3, dann `device-sync` deployen.
+
+## Bildauswahl und Kippschalter (Migration v4)
+
+`supabase/migration_v4_bildauswahl.sql` ergänzt `user_settings` um
+`pico_image_id` (gewähltes Bild, wird beim Löschen des Bildes `null`),
+`pico_image_at` und `pico_image_hold`. `device-sync` liefert sie im `pico`-Block
+als `image_id`, `image_at` (Epoch) und `hold`, aber nur, wenn das Bild noch
+existiert. Fehlt Migration v4, läuft `device-sync` ohne diese Felder weiter.
+
+- Website: Bild antippen →
+  - **Jetzt anzeigen**: Das Bild ist sofort dran, danach wechselt die Diashow
+    normal weiter.
+  - **Festhalten**: Nur dieses Bild, bis man „Automatisch wechseln“ wählt.
+- Welches Bild dran ist (Website und Pico rechnen gleich):
+  - ohne Auswahl: `(epoch / slide_s) % n`
+  - festgehalten: das gewählte Bild
+  - sonst: `(gewählt + (epoch - image_at) / slide_s) % n`
+- Der Pico holt den Snapshot jede Minute, die Auswahl erscheint also nach
+  spätestens etwa einer Minute.
+- **Kippschalter** am Pico (IO4 ↔ GND, `USE_MODE_SWITCH 1`): offen = Übersicht,
+  geschlossen = Diashow. Er hat Vorrang vor „Übersicht | Diashow“ auf der
+  Website. Verkabelung: `docs/verkabelung_pico.pdf`.
+- Reihenfolge: erst Migration v4, dann `device-sync` deployen.

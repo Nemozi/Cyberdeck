@@ -18,6 +18,7 @@
 // Antwort: schema_version 1 (abwärtskompatibel, nur neue Felder ergänzt).
 //   messages: Nachrichten der letzten 24 h und nächsten 48 h, aufsteigend
 //   images:   Bilder für die Diashow (nur IDs), pico: Modus + Minuten pro Bild
+//             + optional image_id/image_at/hold (auf der Website gewähltes Bild)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -76,6 +77,29 @@ function addWeeksLocal(date: Date, weeks: number, tz: string): Date {
 }
 
 const epoch = (d: Date) => Math.floor(d.getTime() / 1000);
+
+function pickedImage(s: Record<string, unknown> | null, imgs: { id: string }[]) {
+  const id = typeof s?.pico_image_id === "string" ? s.pico_image_id : null;
+  if (!id || !imgs.some((i) => i.id === id)) return {};
+  const at = s?.pico_image_at ? new Date(String(s.pico_image_at)) : null;
+  return {
+    image_id: id,
+    image_at: at && !isNaN(at.getTime()) ? epoch(at) : 0,
+    hold: s?.pico_image_hold === true,
+  };
+}
+
+// Einstellungen lesen. Fehlen die Spalten der Bildauswahl noch (Migration v4
+// nicht gelaufen), ohne sie weitermachen, damit Ort, Zeitzone usw. bleiben.
+const SETTINGS_BASE = "timezone, latitude, longitude, place_name, pico_mode, slide_minutes";
+async function loadSettings(userId: string) {
+  const full = await db.from("user_settings")
+    .select(`${SETTINGS_BASE}, pico_image_id, pico_image_at, pico_image_hold`)
+    .eq("user_id", userId).maybeSingle();
+  if (!full.error) return full;
+  console.error("user_settings (Migration v4 fehlt?)", full.error.message);
+  return await db.from("user_settings").select(SETTINGS_BASE).eq("user_id", userId).maybeSingle();
+}
 
 // ---------------------------------------------------------------- Wetter
 function conditionText(code: number): string {
@@ -266,7 +290,7 @@ Deno.serve(async (req) => {
   const msgFrom = new Date(Date.now() - 24 * 3600e3).toISOString();
   const msgTo = new Date(Date.now() + 48 * 3600e3).toISOString();
   const [settingsRes, alarmsRes, timersRes, weatherRes, messagesRes, imagesRes] = await Promise.all([
-    db.from("user_settings").select("timezone, latitude, longitude, place_name, pico_mode, slide_minutes").eq("user_id", userId).maybeSingle(),
+    loadSettings(userId),
     db.from("alarm_options").select('id, label, "time", enabled, days, once_date, sort_order')
       .eq("user_id", userId).order("time").order("created_at").limit(12),
     db.from("timer_presets").select("id, label, duration_seconds, enabled, ends_at, sort_order")
@@ -386,6 +410,9 @@ Deno.serve(async (req) => {
     pico: {
       mode: settingsRes.data?.pico_mode === "slideshow" ? "slideshow" : "dashboard",
       slide_minutes: Math.min(1440, Math.max(10, Number(settingsRes.data?.slide_minutes) || 120)),
+      // Auf der Website gewähltes Bild: ab image_at zeigen, danach weiter
+      // wechseln (oder festhalten, wenn hold). Nur wenn es noch existiert.
+      ...pickedImage(settingsRes.data as Record<string, unknown> | null, imagesRes.data ?? []),
     },
   });
 });
