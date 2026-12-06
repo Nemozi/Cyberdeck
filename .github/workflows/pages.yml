@@ -36,7 +36,7 @@ jobs:
       - name: Seite zusammenstellen
         run: |
           mkdir -p _site
-          cp website/index.html website/app.js website/style.css website/manifest.json _site/
+          cp website/index.html website/app.js website/style.css website/manifest.json website/sw.js _site/
           cp -R website/assets _site/assets
           find _site -name "*.bak" -delete
           find _site -name ".DS_Store" -delete

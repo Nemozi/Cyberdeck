@@ -3,17 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>CYBERDECK</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <title>Cyberdeck</title>
+  <meta name="description" content="Kalender, Wecker, Timer und Pinnwand für die beiden E-Paper-Decks." />
+  <link rel="stylesheet" href="style.css?v=9" />
 
   <!-- App auf dem Handy (Homescreen / Web-Wrapper) -->
-  <link rel="manifest" href="manifest.json?v=2" />
+  <link rel="manifest" href="manifest.json?v=3" />
   <link rel="icon" href="assets/icons/icon-192.png?v=2" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="PALA" />
+  <meta name="apple-mobile-web-app-title" content="Cyberdeck" />
+  <meta name="application-name" content="Cyberdeck" />
+  <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#FAFFFD" />
 </head>
 <body>
@@ -220,6 +223,14 @@
                 <button id="settings-submit" class="btn btn-primary" type="submit">Sichern</button>
               </div>
             </form>
+          </section>
+
+          <section id="install-section">
+            <h2 class="section-title">App</h2>
+            <div class="card pad form">
+              <p id="install-text" class="footnote"></p>
+              <button id="install-btn" class="btn btn-primary btn-block" type="button" hidden>Als App installieren</button>
+            </div>
           </section>
 
           <section>
@@ -466,7 +477,13 @@
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
   <!-- Normale Skripte (kein type="module"), damit die Seite auch per file:// läuft -->
+  <script>
+    // Service Worker: macht die Seite als App installierbar und offline startbar (sw.js)
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("Service Worker:", e)));
+    }
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-  <script src="app.js?v=7" defer></script>
+  <script src="app.js?v=9" defer></script>
 </body>
 </html>

@@ -105,3 +105,18 @@ existiert. Fehlt Migration v4, läuft `device-sync` ohne diese Felder weiter.
   geschlossen = Diashow. Er hat Vorrang vor „Übersicht | Diashow“ auf der
   Website. Verkabelung: `docs/verkabelung_pico.pdf`.
 - Reihenfolge: erst Migration v4, dann `device-sync` deployen.
+
+## Website als App (PWA)
+
+- `website/manifest.json`: Name „Cyberdeck“, Vollbild (`standalone`), normale und
+  „maskable“ Icons (Android schneidet sie rund/eckig zu), Shortcuts zu Kalender,
+  Wecker und Pinnwand.
+- `website/sw.js`: Service Worker. Speichert das App-Gerüst (HTML, JS, CSS,
+  Schriften, Icons, Supabase-Bibliothek), damit die App installierbar ist und auch
+  offline startet. Daten von Supabase werden nie zwischengespeichert. Die Seite
+  selbst kommt immer zuerst aus dem Netz, Dateien mit `?v=` in genau dieser Version.
+  Bei größeren Änderungen `VERSION` in `sw.js` hochzählen, dann wird der alte
+  Speicher gelöscht.
+- Installieren: Android/Chrome über den Knopf im Tab „Decks“ → „App“; iOS über
+  Teilen → „Zum Home-Bildschirm“ (dort steht eine Anleitung).
+- Der Pages-Workflow veröffentlicht `sw.js` mit (Liste in `.github/workflows/pages.yml`).

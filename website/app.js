@@ -1594,6 +1594,47 @@ async function loadWeather() {
   }
 }
 
+// ================================================================ Als App installieren
+// Android/Chrome/Edge: eigener Knopf über beforeinstallprompt.
+// iOS/iPadOS: nur über Teilen -> "Zum Home-Bildschirm" möglich, daher eine Anleitung.
+let installPrompt = null;
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function renderInstall() {
+  const section = $("install-section");
+  if (!section) return;
+  if (isStandalone()) { section.hidden = true; return; }
+  section.hidden = false;
+  $("install-btn").hidden = !installPrompt;
+  let text;
+  if (installPrompt) text = "Installiere die Website als App: eigenes Symbol auf dem Startbildschirm, Vollbild ohne Browserleiste.";
+  else if (isIOS()) text = "So wird die Website zur App: unten (iPad: oben rechts) auf Teilen tippen, dann „Zum Home-Bildschirm“ und „Hinzufügen“. Danach startet Cyberdeck vom Startbildschirm im Vollbild.";
+  else text = "So wird die Website zur App: im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.";
+  $("install-text").textContent = text;
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  renderInstall();
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  renderInstall();
+  toast("Cyberdeck ist installiert und liegt jetzt auf dem Startbildschirm.", "success");
+});
+$("install-btn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  const prompt = installPrompt;
+  installPrompt = null;
+  prompt.prompt();
+  await prompt.userChoice.catch(() => null);
+  renderInstall();
+});
+matchMedia("(display-mode: standalone)").addEventListener?.("change", renderInstall);
+renderInstall();
+
 // ================================================================ Start
 renderTimeAxis();
 if (!db) {
