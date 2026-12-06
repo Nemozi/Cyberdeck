@@ -24,14 +24,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # 1) Seite zusammenstellen und als Paket hochladen
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Repo auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Nur diese Dateien gehen online. Backups (_backup*/, *.bak) und alles
       # andere im Repo bleiben draußen, selbst wenn sie versehentlich drin sind.
@@ -47,13 +45,21 @@ jobs:
           find _site -type f | sort
 
       - name: Pages vorbereiten
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Seite hochladen
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
+  # 2) Das fertige Paket veröffentlichen (eigener Job, wie in GitHubs Vorlage)
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Veröffentlichen
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
