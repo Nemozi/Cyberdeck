@@ -1,0 +1,59 @@
+# Veröffentlicht die Website (Ordner website/) auf GitHub Pages.
+# Läuft bei jedem Push auf main, der etwas in website/ ändert, und per Hand
+# unter Actions -> "Website auf GitHub Pages" -> Run workflow.
+#
+# Einmalig einstellen: Repo -> Settings -> Pages -> Source: "GitHub Actions".
+name: Website auf GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Nur ein Deployment gleichzeitig; ein laufendes wird nicht abgebrochen
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v4
+
+      # Nur diese Dateien gehen online. Backups (_backup*/, *.bak) und alles
+      # andere im Repo bleiben draußen, selbst wenn sie versehentlich drin sind.
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p _site
+          cp website/index.html website/app.js website/style.css website/manifest.json _site/
+          cp -R website/assets _site/assets
+          find _site -name "*.bak" -delete
+          find _site -name ".DS_Store" -delete
+          touch _site/.nojekyll
+          echo "Veröffentlichte Dateien:"
+          find _site -type f | sort
+
+      - name: Pages vorbereiten
+        uses: actions/configure-pages@v5
+
+      - name: Seite hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
