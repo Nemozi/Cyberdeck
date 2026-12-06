@@ -82,6 +82,8 @@ b { font-weight: 600; }
 .headline { font-size: 17px; font-weight: 600; }
 .subhead { font-size: 15px; color: var(--ink-2); margin-top: var(--s1); }
 .footnote { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+/* Fußnote direkt unter Karten/Listen: Abstand, damit der Kartenschatten nicht in den Text ragt */
+section > .footnote:not(:first-child), .card + .footnote, .stack + .footnote, .image-grid + .footnote { margin-top: var(--s4); }
 .section-title {
   font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-2); margin: 0 0 var(--s2) var(--s1);
@@ -291,7 +293,7 @@ input[type="range"] { min-height: 32px; padding: 0; border: 0; background: none;
 .view-head > div:first-child { min-width: 0; }
 .toolbar { display: flex; gap: var(--s2); flex: none; align-items: center; justify-content: flex-end; min-height: var(--tap); }
 .toolbar .btn-primary.btn-icon:last-child { margin-left: var(--s1); }
-.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--s1); }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); margin-bottom: var(--s2); }
 .section-head .section-title { margin-bottom: 0; }
 
 .nav {
